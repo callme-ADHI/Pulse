@@ -228,9 +228,22 @@ class _ArchiveProjectCard extends StatelessWidget {
                       onSelected: (val) {
                         if (val == 'restore') {
                           onRestore();
+                        } else if (val == 'dossier') {
+                          context.push('/project/${project.id}/dossier');
                         }
                       },
                       itemBuilder: (context) => [
+                        if (project.status == 'completed')
+                          PopupMenuItem(
+                            value: 'dossier',
+                            child: Row(
+                              children: [
+                                const Icon(Icons.picture_as_pdf_rounded, color: AppColors.gold, size: 18),
+                                const SizedBox(width: 8),
+                                Text('Dossier & Export PDF', style: AppText.bodyWhite()),
+                              ],
+                            ),
+                          ),
                         PopupMenuItem(
                           value: 'restore',
                           child: Row(

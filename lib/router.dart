@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 import 'features/home/home_screen.dart';
 import 'features/map/map_screen.dart';
 import 'features/project_detail/project_detail_screen.dart';
+import 'features/project_detail/completed_project_dossier_screen.dart';
 import 'features/session/session_active_screen.dart';
 import 'features/inbox/inbox_screen.dart';
 import 'features/new_project/new_project_screen.dart';
@@ -70,6 +71,13 @@ final GoRouter appRouter = GoRouter(
       path: '/project/:id',
       name: 'projectDetail',
       builder: (context, state) => ProjectDetailScreen(
+        projectId: state.pathParameters['id']!,
+      ),
+    ),
+    GoRoute(
+      path: '/project/:id/dossier',
+      name: 'projectDossier',
+      builder: (context, state) => CompletedProjectDossierScreen(
         projectId: state.pathParameters['id']!,
       ),
     ),

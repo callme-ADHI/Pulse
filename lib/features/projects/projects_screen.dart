@@ -84,6 +84,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                   _buildChip('cold', 'Cold'),
                   _buildChip('critical', 'Critical'),
                   _buildChip('paused', 'Paused'),
+                  _buildChip('completed', 'Completed'),
                   _buildChip('dropped', 'Dropped'),
                 ],
               ),
@@ -98,10 +99,11 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                   if (list.isEmpty) return _Empty(message: 'No projects yet');
 
                   final filteredList = switch (_filter) {
-                    'all'      => list,
-                    'paused'   => list.where((p) => p.project.status == 'paused').toList(),
-                    'dropped'  => list.where((p) => p.project.status == 'dropped').toList(),
-                    _          => list.where((p) => p.zone == _filter).toList(),
+                    'all'       => list,
+                    'paused'    => list.where((p) => p.project.status == 'paused').toList(),
+                    'completed' => list.where((p) => p.project.status == 'completed').toList(),
+                    'dropped'   => list.where((p) => p.project.status == 'dropped').toList(),
+                    _           => list.where((p) => p.zone == _filter).toList(),
                   };
 
                   if (filteredList.isEmpty) {

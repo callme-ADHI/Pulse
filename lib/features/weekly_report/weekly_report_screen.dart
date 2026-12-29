@@ -7,6 +7,7 @@ import '../../providers.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text.dart';
 import '../../db/database.dart';
+import '../home/home_providers.dart';
 
 /// Weekly Report screen — §7.7
 /// Read-only summary: hours per project, biggest score mover, Critical list.
@@ -145,10 +146,11 @@ class _CriticalList extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final criticalProjects = projects.where((p) {
-      final logs = ref.watch(decayLogsProvider(p.id)).valueOrNull;
-      return logs?.isNotEmpty == true && logs!.last.zone == 'critical';
-    }).toList();
+    final enriched = ref.watch(enrichedProjectsProvider).valueOrNull ?? [];
+    final criticalProjects = enriched
+        .where((e) => e.zone == 'critical')
+        .map((e) => e.project)
+        .toList();
 
     if (criticalProjects.isEmpty) {
       return Text('No critical projects this week', style: AppText.body().copyWith(color: AppColors.zoneActiveFg));

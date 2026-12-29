@@ -10,6 +10,8 @@ import 'db/daos/pause_log_dao.dart';
 import 'db/daos/relation_dao.dart';
 import 'db/daos/yaml_import_dao.dart';
 import 'db/daos/decay_log_dao.dart';
+import 'db/daos/project_item_dao.dart';
+import 'db/daos/notification_log_dao.dart';
 
 // ── Database singleton ────────────────────────────────────────────────────────
 
@@ -50,6 +52,12 @@ final yamlImportDaoProvider = Provider<YamlImportDao>(
 );
 final decayLogDaoProvider = Provider<DecayLogDao>(
   (ref) => DecayLogDao(ref.watch(databaseProvider)),
+);
+final projectItemDaoProvider = Provider<ProjectItemDao>(
+  (ref) => ProjectItemDao(ref.watch(databaseProvider)),
+);
+final notificationLogDaoProvider = Provider<NotificationLogDao>(
+  (ref) => NotificationLogDao(ref.watch(databaseProvider)),
 );
 
 // ── Global streams ────────────────────────────────────────────────────────────
@@ -126,4 +134,9 @@ final decayLogsProvider =
 
 final ideaByIdProvider = StreamProvider.family<Idea?, String>((ref, ideaId) {
   return ref.watch(ideaDaoProvider).watchIdeaById(ideaId);
+});
+
+final projectItemsProvider =
+    StreamProvider.family<List<ProjectItem>, String>((ref, projectId) {
+  return ref.watch(projectItemDaoProvider).watchItemsForProject(projectId);
 });

@@ -29,6 +29,7 @@ class Projects extends Table {
   DateTimeColumn get droppedAt        => dateTime().nullable()(); // when it was dropped
   DateTimeColumn get startDate        => dateTime().nullable()(); // optional project start date
   DateTimeColumn get endDate          => dateTime().nullable()(); // optional project deadline
+  DateTimeColumn get completedAt      => dateTime().nullable()(); // when marked completed
 
   @override
   Set<Column> get primaryKey => {id};
@@ -42,8 +43,9 @@ class Sessions extends Table {
   IntColumn      get durationSeconds => integer().nullable()();
   TextColumn     get tag             => text().nullable()(); // code|read|plan|design|research
   TextColumn     get stopReason      => text().nullable()(); // completed_goal|got_blocked|ran_out_of_time|lost_focus|external_interrupt|other
-  TextColumn     get stopNote        => text().nullable()(); // free-text note on stop
+  TextColumn     get stopNote        => text().nullable()(); // free-text note on stop / manual work summary
   TextColumn     get nextStep        => text().nullable()(); // "where I'm picking up next time"
+  BoolColumn     get isManual        => boolean().withDefault(const Constant(false))(); // true for manual time logs
 
   @override
   Set<Column> get primaryKey => {id};
@@ -169,6 +171,22 @@ class NotificationLog extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// Issues, bugs, and feature requests tracked per project.
+class ProjectItems extends Table {
+  TextColumn     get id          => text()();
+  TextColumn     get projectId   => text().references(Projects, #id, onDelete: KeyAction.cascade)();
+  TextColumn     get type        => text()(); // bug|issue|feature
+  TextColumn     get title       => text()();
+  TextColumn     get description => text().nullable()();
+  TextColumn     get priority    => text().withDefault(const Constant('medium'))(); // low|medium|high|critical
+  TextColumn     get status      => text().withDefault(const Constant('open'))(); // open|in_progress|resolved
+  DateTimeColumn get createdAt   => dateTime()();
+  DateTimeColumn get resolvedAt  => dateTime().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Database
 // ─────────────────────────────────────────────────────────────────────────────
@@ -176,14 +194,14 @@ class NotificationLog extends Table {
 @DriftDatabase(tables: [
   Projects, Sessions, Ideas,
   ExecutionPhases, LearningGoals, DeadTimes, PauseLogs,
-  Relations, YamlImports, DecayLogs, NotificationLog,
+  Relations, YamlImports, DecayLogs, NotificationLog, ProjectItems,
 ])
 class PulseDatabase extends _$PulseDatabase {
   PulseDatabase() : super(_openConnection());
   PulseDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration {
@@ -227,6 +245,15 @@ class PulseDatabase extends _$PulseDatabase {
           // v4 → v5: add deadline column to execution_phases
           await m.addColumn(executionPhases, executionPhases.deadline);
         }
+        if (from < 6) {
+          // v5 → v6: add ProjectItems table, Projects.completedAt, Sessions.isManual
+          await m.createTable(projectItems);
+          await m.addColumn(projects, projects.completedAt);
+          await m.addColumn(sessions, sessions.isManual);
+          await customStatement(
+            'CREATE INDEX IF NOT EXISTS idx_project_items_project ON project_items(project_id)',
+          );
+        }
       },
     );
   }
@@ -244,6 +271,7 @@ class PulseDatabase extends _$PulseDatabase {
       'CREATE INDEX IF NOT EXISTS idx_decay_project_date ON decay_logs(project_id, date)',
       'CREATE INDEX IF NOT EXISTS idx_notif_project_sent ON notification_log(project_id, sent_at)',
       'CREATE INDEX IF NOT EXISTS idx_projects_import ON projects(source_import_id)',
+      'CREATE INDEX IF NOT EXISTS idx_project_items_project ON project_items(project_id)',
     ];
     for (final s in stmts) await customStatement(s);
   }

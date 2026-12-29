@@ -30,6 +30,10 @@ class DeadTimeDao {
     return _db.select(_db.deadTimes).get();
   }
 
+  Stream<List<DeadTime>> watchAll() {
+    return _db.select(_db.deadTimes).watch();
+  }
+
   Future<void> updateDeadTime(DeadTimesCompanion dt) async {
     await (_db.update(_db.deadTimes)..where((t) => t.id.equals(dt.id.value))).write(dt);
   }

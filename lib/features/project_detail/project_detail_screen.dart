@@ -12,11 +12,14 @@ import '../../theme/app_text.dart';
 import '../../theme/app_dimensions.dart';
 import '../../widgets/zone_badge.dart';
 import '../../widgets/decay_chart.dart';
+import '../home/home_providers.dart';
 import 'phase_strip.dart';
 import 'learning_section.dart';
 import 'dead_time_section.dart';
 import 'analytics_section.dart';
 import 'project_connections_section.dart';
+import 'project_items_section.dart';
+import 'log_time_sheet.dart';
 
 /// Project Detail (Mission Control) screen — spec §6.2
 /// High-fidelity detail page containing all 9 sections of the project instrument panel.
@@ -30,7 +33,7 @@ class ProjectDetailScreen extends ConsumerWidget {
     final sessionsAsync  = ref.watch(projectSessionsProvider(projectId));
     final ideasAsync     = ref.watch(projectIdeasProvider(projectId));
     final phasesAsync    = ref.watch(projectPhasesProvider(projectId));
-    final decayLogsAsync = ref.watch(decayLogsProvider(projectId));
+    final liveDecay      = ref.watch(projectDecayProvider(projectId));
 
     return projectAsync.when(
       loading: () => const Scaffold(
@@ -51,11 +54,8 @@ class ProjectDetailScreen extends ConsumerWidget {
           );
         }
 
-        final latestLog = decayLogsAsync.valueOrNull?.isNotEmpty == true
-            ? decayLogsAsync.valueOrNull!.last
-            : null;
-        final zone = latestLog?.zone ?? 'active';
-        final score = latestLog?.score ?? 0.0;
+        final zone = liveDecay.zone;
+        final score = liveDecay.score;
 
         return Scaffold(
           backgroundColor: AppColors.background,
@@ -95,7 +95,11 @@ class ProjectDetailScreen extends ConsumerWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 16),
+
+                    // ── Primary Action Dock (Start Timer + Log Time / Dossier) ──
+                    _PrimaryActionDock(project: project),
+                    const SizedBox(height: 12),
 
                     // ── Status Controls ──────────────────────────────
                     _StatusControls(project: project),
@@ -109,7 +113,7 @@ class ProjectDetailScreen extends ConsumerWidget {
                       const SizedBox(height: 24),
                     ],
 
-                    // ── Section 4: Execution Phases ──────────────────
+                    // ── Section 4: Execution Phases (Vertical) ──────
                     _SectionHeader('EXECUTION PHASES'),
                     const SizedBox(height: 12),
                     phasesAsync.when(
@@ -119,8 +123,23 @@ class ProjectDetailScreen extends ConsumerWidget {
                         phases: phases,
                         onAddPhase: () => _showAddPhaseSheet(context, ref),
                         onTapPhase: (p) => _showEditPhaseSheet(context, ref, p),
+                        onReorder: (oldIndex, newIndex) {
+                          final list = [...phases];
+                          if (newIndex > oldIndex) newIndex--;
+                          final moved = list.removeAt(oldIndex);
+                          list.insert(newIndex, moved);
+                          ref
+                              .read(phaseDaoProvider)
+                              .reorderPhases(list.map((e) => e.id).toList());
+                        },
                       ),
                     ),
+                    const SizedBox(height: 24),
+
+                    // ── Issues, Bugs & Features ──────────────────────
+                    _SectionHeader('ISSUES, BUGS & FEATURES'),
+                    const SizedBox(height: 12),
+                    ProjectItemsSection(projectId: projectId),
                     const SizedBox(height: 24),
 
                     // ── Section 5: Decay History (30d) ───────────────
@@ -194,7 +213,48 @@ class ProjectDetailScreen extends ConsumerWidget {
                     const SizedBox(height: 24),
 
                     // ── Session History ──────────────────────────────
-                    _SectionHeader('SESSION LOGS'),
+                    Row(
+                      children: [
+                        Expanded(child: _SectionHeader('SESSION LOGS')),
+                        GestureDetector(
+                          onTap: () => showModalBottomSheet(
+                            context: context,
+                            isScrollControlled: true,
+                            backgroundColor: Colors.transparent,
+                            builder: (_) => LogTimeSheet(
+                              projectId: project.id,
+                              projectName: project.name,
+                            ),
+                          ),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: AppColors.gold.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                color: AppColors.gold.withValues(alpha: 0.35),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.add_rounded,
+                                    color: AppColors.gold, size: 13),
+                                const SizedBox(width: 4),
+                                Text(
+                                  'Log Time',
+                                  style: AppText.label().copyWith(
+                                    color: AppColors.gold,
+                                    fontSize: 10.5,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                     const SizedBox(height: 12),
                     sessionsAsync.when(
                       loading: () => const SizedBox(),
@@ -306,6 +366,163 @@ class _DetailAppBar extends ConsumerWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _PrimaryActionDock extends ConsumerWidget {
+  const _PrimaryActionDock({required this.project});
+  final Project project;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final liveAsync = ref.watch(liveSessionProvider);
+    final live = liveAsync.valueOrNull;
+    final isLiveForThis = live != null && live.projectId == project.id;
+
+    if (project.status == 'completed') {
+      return GestureDetector(
+        onTap: () => context.push('/project/${project.id}/dossier'),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [
+                AppColors.gold.withValues(alpha: 0.18),
+                AppColors.surface2,
+              ],
+            ),
+            borderRadius: BorderRadius.circular(AppDim.radiusCard),
+            border: Border.all(color: AppColors.gold.withValues(alpha: 0.5)),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.picture_as_pdf_rounded,
+                  color: AppColors.gold, size: 20),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Completion Dossier & PDF',
+                      style: AppText.titleSmall()
+                          .copyWith(color: AppColors.gold, fontSize: 13.5),
+                    ),
+                    Text(
+                      'View full report, hours, phases & export PDF',
+                      style: AppText.body()
+                          .copyWith(fontSize: 11.5, color: AppColors.textSecondary),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.arrow_forward_ios_rounded,
+                  color: AppColors.gold, size: 14),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (project.status == 'archived' || project.status == 'dropped') {
+      return const SizedBox.shrink();
+    }
+
+    return Row(
+      children: [
+        Expanded(
+          flex: 3,
+          child: GestureDetector(
+            onTap: () async {
+              final notifier = ref.read(sessionNotifierProvider.notifier);
+              final sessionId = await notifier.startSession(project.id);
+              if (sessionId != null && context.mounted) {
+                context.push('/session/${project.id}?sessionId=$sessionId');
+              }
+            },
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 220),
+              height: 44,
+              decoration: BoxDecoration(
+                color: isLiveForThis
+                    ? AppColors.zoneActiveBg
+                    : AppColors.gold,
+                borderRadius: BorderRadius.circular(AppDim.radiusBtn),
+                border: Border.all(
+                  color: isLiveForThis
+                      ? AppColors.zoneActiveFg
+                      : AppColors.gold,
+                ),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    isLiveForThis
+                        ? Icons.radio_button_checked_rounded
+                        : Icons.play_arrow_rounded,
+                    size: 18,
+                    color: isLiveForThis ? AppColors.zoneActiveFg : Colors.black,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    isLiveForThis ? 'LIVE · Resume' : 'Start Session',
+                    style: GoogleFonts.dmSans(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: isLiveForThis
+                          ? AppColors.zoneActiveFg
+                          : Colors.black,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          flex: 2,
+          child: GestureDetector(
+            onTap: () => showModalBottomSheet(
+              context: context,
+              isScrollControlled: true,
+              backgroundColor: Colors.transparent,
+              builder: (_) => LogTimeSheet(
+                projectId: project.id,
+                projectName: project.name,
+              ),
+            ),
+            child: Container(
+              height: 44,
+              decoration: BoxDecoration(
+                color: AppColors.surface2,
+                borderRadius: BorderRadius.circular(AppDim.radiusBtn),
+                border: Border.all(color: AppColors.borderStrong),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.more_time_rounded,
+                      size: 16, color: AppColors.gold),
+                  const SizedBox(width: 6),
+                  Text(
+                    'Log Time',
+                    style: GoogleFonts.dmSans(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -589,6 +806,24 @@ class _SessionRow extends ConsumerWidget {
                     child: Text(
                       session.tag!,
                       style: GoogleFonts.dmSans(fontSize: 10, color: AppColors.textSecondary),
+                    ),
+                  ),
+                ],
+                if (session.isManual) ...[
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: AppColors.gold.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Text(
+                      'MANUAL',
+                      style: GoogleFonts.jetBrainsMono(
+                        fontSize: 9,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.gold,
+                      ),
                     ),
                   ),
                 ],

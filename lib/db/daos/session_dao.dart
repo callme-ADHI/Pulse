@@ -1,5 +1,7 @@
+import 'dart:math' as math;
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
+import '../../engine/decay/decay_calculator.dart';
 import '../database.dart';
 
 part 'session_dao.g.dart';
@@ -73,6 +75,87 @@ class SessionDao extends DatabaseAccessor<PulseDatabase>
 
   Future<void> deleteSession(String id) =>
       (delete(sessions)..where((s) => s.id.equals(id))).go();
+
+  /// Log a manual work session for a past or current date and recalculate
+  /// the project's chronological [lastSessionAt] and EMA [avgGapDays].
+  Future<String> logManualSession({
+    required String projectId,
+    required DateTime endedAt,
+    required int durationMinutes,
+    String? tag,
+    String? workNote,
+    String? nextStep,
+  }) async {
+    final safeMinutes = math.max(1, durationMinutes);
+    final now = DateTime.now();
+    final clampedEnd = endedAt.isAfter(now) ? now : endedAt;
+    final startedAt = clampedEnd.subtract(Duration(minutes: safeMinutes));
+    final id = 'man_${const Uuid().v4()}';
+
+    await into(sessions).insert(SessionsCompanion.insert(
+      id: id,
+      projectId: projectId,
+      startedAt: startedAt,
+      endedAt: Value(clampedEnd),
+      durationSeconds: Value(safeMinutes * 60),
+      tag: Value(tag),
+      stopNote: Value(workNote),
+      nextStep: Value(nextStep),
+      isManual: const Value(true),
+    ));
+
+    await recalculateProjectMomentum(
+      projectId,
+      candidateNote: (nextStep != null && nextStep.trim().isNotEmpty)
+          ? nextStep.trim()
+          : (workNote != null && workNote.trim().isNotEmpty)
+              ? workNote.trim()
+              : null,
+      candidateEndedAt: clampedEnd,
+    );
+
+    return id;
+  }
+
+  /// Recompute [Projects.lastSessionAt] and [Projects.avgGapDays] chronologically
+  /// across all completed sessions so backfilled manual logs never corrupt decay.
+  Future<void> recalculateProjectMomentum(
+    String projectId, {
+    String? candidateNote,
+    DateTime? candidateEndedAt,
+  }) async {
+    final completed = await (select(sessions)
+          ..where((s) => s.projectId.equals(projectId) & s.endedAt.isNotNull())
+          ..orderBy([(s) => OrderingTerm.asc(s.endedAt)]))
+        .get();
+
+    if (completed.isEmpty) return;
+
+    double avgGap = 3.0;
+    for (var i = 1; i < completed.length; i++) {
+      final prevEnd = completed[i - 1].endedAt!;
+      final currStart = completed[i].startedAt;
+      final gapDays =
+          math.max(0.0, currStart.difference(prevEnd).inMinutes / 1440.0);
+      avgGap = DecayCalculator.updateAvgGap(avgGap, gapDays);
+    }
+    avgGap = avgGap.clamp(0.5, 365.0);
+
+    final latestEndedAt = completed.last.endedAt!;
+    final shouldUpdateNote = candidateNote != null &&
+        candidateEndedAt != null &&
+        !candidateEndedAt.isBefore(latestEndedAt);
+
+    await (update(projects)..where((p) => p.id.equals(projectId))).write(
+      ProjectsCompanion(
+        lastSessionAt: Value(latestEndedAt),
+        avgGapDays: Value(avgGap),
+        lastNote: shouldUpdateNote
+            ? Value(candidateNote)
+            : const Value.absent(),
+      ),
+    );
+  }
 
   Future<int> totalSecondsForProject(String projectId) async {
     final rows = await (select(sessions)

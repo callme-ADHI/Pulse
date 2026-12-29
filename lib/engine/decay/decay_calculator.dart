@@ -1,9 +1,16 @@
 /// Pure Dart decay calculator — zero Flutter or Drift imports.
 /// Testable without a widget tree or database.
-/// Spec §4: dead-time-aware formula with weight factor.
+///
+/// Design invariants:
+/// 1. At t = 0 effective days (just touched), time decay is 0.0 ('active').
+/// 2. Priority weight (0.1–5.0) scales the *rate* of decay (0.60x–1.50x),
+///    never adding a constant baseline penalty at t = 0.
+/// 3. Dead-time periods (sick, holiday, blocked) are subtracted from elapsed time.
+/// 4. Optional project deadline (endDate) adds bounded urgency pressure as the
+///    deadline approaches or becomes overdue.
 library;
 
-/// A dead-time period (from §4.1) — plain Dart, no Drift dependencies.
+/// A dead-time period — plain Dart, no Drift dependencies.
 class DeadPeriod {
   const DeadPeriod({required this.fromDate, required this.toDate});
   final DateTime fromDate;
@@ -18,6 +25,8 @@ class DecayInput {
     required this.avgGapDays,
     required this.weight,
     this.deadPeriods = const [],
+    this.endDate,
+    this.status = 'active',
   });
 
   /// When the last session ended. Null if no sessions yet.
@@ -34,13 +43,19 @@ class DecayInput {
 
   /// Dead-time periods logged against this project.
   final List<DeadPeriod> deadPeriods;
+
+  /// Optional project deadline.
+  final DateTime? endDate;
+
+  /// Project lifecycle status ('active', 'paused', etc.).
+  final String status;
 }
 
 /// The result of a decay computation.
 class DecayResult {
   const DecayResult({required this.score, required this.zone});
 
-  /// Clamped 0–100. Higher = more decayed.
+  /// Clamped 0–100. Higher = more decayed / urgent.
   final double score;
 
   /// 'active' | 'drifting' | 'cold' | 'critical'
@@ -50,22 +65,25 @@ class DecayResult {
 abstract final class DecayCalculator {
   // ── Zone thresholds ────────────────────────────────────────────────────────
   static const double _thresholdDrifting = 30.0;
-  static const double _thresholdCold     = 55.0;
+  static const double _thresholdCold = 55.0;
   static const double _thresholdCritical = 80.0;
 
-  /// Compute effective days since last session, subtracting dead time (§4.1).
+  /// Compute effective days since last session, subtracting overlapping dead time.
   static double effectiveDaysSince(
     DateTime? lastSession,
     DateTime projectCreatedAt,
-    List<DeadPeriod> deadPeriods,
-  ) {
-    final now = DateTime.now();
+    List<DeadPeriod> deadPeriods, {
+    DateTime? now,
+  }) {
+    final current = now ?? DateTime.now();
     final since = lastSession ?? projectCreatedAt;
-    double total = now.difference(since).inMinutes / 1440.0;
+    if (!current.isAfter(since)) return 0.0;
+
+    double total = current.difference(since).inMinutes / 1440.0;
 
     for (final dt in deadPeriods) {
       final overlapStart = dt.fromDate.isAfter(since) ? dt.fromDate : since;
-      final overlapEnd   = dt.toDate.isBefore(now) ? dt.toDate : now;
+      final overlapEnd = dt.toDate.isBefore(current) ? dt.toDate : current;
       if (overlapEnd.isAfter(overlapStart)) {
         total -= overlapEnd.difference(overlapStart).inMinutes / 1440.0;
       }
@@ -73,42 +91,65 @@ abstract final class DecayCalculator {
     return total.clamp(0.0, double.infinity);
   }
 
-  /// Normalise weight (0.1–5.0) to a 0.6–1.5 multiplier (§4.2).
-  static double weightFactor(double weight) => 0.6 + (weight / 5.0) * 0.9;
+  /// Normalise weight (0.1–5.0) to a 0.60–1.50 decay-rate multiplier.
+  static double weightFactor(double weight) =>
+      0.6 + (weight.clamp(0.0, 5.0) / 5.0) * 0.9;
 
-  /// Full decay formula (§4.3):
-  ///   recencyFactor    = daysSinceLast / 14
-  ///   cadenceDeviation = daysSinceLast / avgGapDays
-  ///   wf               = weightFactor(weight)
-  ///   score            = clamp(recencyFactor*35 + cadenceDeviation*45 + wf*20, 0, 100)
-  static DecayResult compute(DecayInput input) {
-    final days      = effectiveDaysSince(
+  /// Deadline urgency boost (0–30 points) for active projects with an [endDate].
+  static double deadlinePressure(
+    DateTime? endDate,
+    String status, {
+    DateTime? now,
+  }) {
+    if (endDate == null || status != 'active') return 0.0;
+    final current = now ?? DateTime.now();
+    final hoursLeft = endDate.difference(current).inMinutes / 60.0;
+    if (hoursLeft < 0) return 30.0; // Overdue project
+    if (hoursLeft <= 48) return 15.0; // Due within 48 hours
+    if (hoursLeft <= 168) return 5.0; // Due within 7 days
+    return 0.0;
+  }
+
+  /// Full decay formula:
+  ///   recencyTerm   = (effectiveDays / 14.0) * 45.0
+  ///   cadenceTerm   = (effectiveDays / safeAvgGap) * 40.0
+  ///   wf            = weightFactor(weight)          // 0.60 .. 1.50
+  ///   timeDecay     = (recencyTerm + cadenceTerm) * wf
+  ///   score         = clamp(timeDecay + deadlinePressure, 0, 100)
+  static DecayResult compute(DecayInput input, {DateTime? now}) {
+    final current = now ?? DateTime.now();
+    final days = effectiveDaysSince(
       input.lastSessionAt,
       input.projectCreatedAt,
       input.deadPeriods,
+      now: current,
     );
-    final safeAvg   = input.avgGapDays.clamp(0.5, double.infinity);
-    final wf        = weightFactor(input.weight.clamp(0.1, 5.0));
+    final safeAvg = input.avgGapDays.clamp(0.5, 30.0);
+    final wf = weightFactor(input.weight.clamp(0.1, 5.0));
 
-    final recency   = days / 14.0;
-    final cadence   = days / safeAvg;
+    final recencyTerm = (days / 14.0) * 45.0;
+    final cadenceTerm = (days / safeAvg) * 40.0;
+    final timeDecay = (recencyTerm + cadenceTerm) * wf;
+    final pressure = deadlinePressure(
+      input.endDate,
+      input.status,
+      now: current,
+    );
 
-    final raw   = (recency * 35) + (cadence * 45) + (wf * 20);
-    final score = raw.clamp(0.0, 100.0);
-
+    final score = (timeDecay + pressure).clamp(0.0, 100.0);
     return DecayResult(score: score, zone: zoneFor(score));
   }
 
-  /// EMA update after each session (§4.4):
+  /// EMA update after each session:
   ///   avgGap = (current * 0.7) + (newGap * 0.3)
   static double updateAvgGap(double currentAvg, double newGapDays) {
-    return (currentAvg * 0.7) + (newGapDays * 0.3);
+    return ((currentAvg * 0.7) + (newGapDays * 0.3)).clamp(0.5, 30.0);
   }
 
   /// Map score → zone label.
   static String zoneFor(double score) {
     if (score >= _thresholdCritical) return 'critical';
-    if (score >= _thresholdCold)     return 'cold';
+    if (score >= _thresholdCold) return 'cold';
     if (score >= _thresholdDrifting) return 'drifting';
     return 'active';
   }

@@ -206,6 +206,17 @@ class $ProjectsTable extends Projects with TableInfo<$ProjectsTable, Project> {
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _completedAtMeta = const VerificationMeta(
+    'completedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> completedAt = GeneratedColumn<DateTime>(
+    'completed_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -226,6 +237,7 @@ class $ProjectsTable extends Projects with TableInfo<$ProjectsTable, Project> {
     droppedAt,
     startDate,
     endDate,
+    completedAt,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -365,6 +377,12 @@ class $ProjectsTable extends Projects with TableInfo<$ProjectsTable, Project> {
         endDate.isAcceptableOrUnknown(data['end_date']!, _endDateMeta),
       );
     }
+    if (data.containsKey('completed_at')) {
+      context.handle(
+        _completedAtMeta,
+        completedAt.isAcceptableOrUnknown(data['completed_at']!, _completedAtMeta),
+      );
+    }
     return context;
   }
 
@@ -446,6 +464,10 @@ class $ProjectsTable extends Projects with TableInfo<$ProjectsTable, Project> {
         DriftSqlType.dateTime,
         data['${effectivePrefix}end_date'],
       ),
+      completedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}completed_at'],
+      ),
     );
   }
 
@@ -474,6 +496,7 @@ class Project extends DataClass implements Insertable<Project> {
   final DateTime? droppedAt;
   final DateTime? startDate;
   final DateTime? endDate;
+  final DateTime? completedAt;
   const Project({
     required this.id,
     required this.name,
@@ -493,6 +516,7 @@ class Project extends DataClass implements Insertable<Project> {
     this.droppedAt,
     this.startDate,
     this.endDate,
+    this.completedAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -536,6 +560,9 @@ class Project extends DataClass implements Insertable<Project> {
     }
     if (!nullToAbsent || endDate != null) {
       map['end_date'] = Variable<DateTime>(endDate);
+    }
+    if (!nullToAbsent || completedAt != null) {
+      map['completed_at'] = Variable<DateTime>(completedAt);
     }
     return map;
   }
@@ -582,6 +609,9 @@ class Project extends DataClass implements Insertable<Project> {
       endDate: endDate == null && nullToAbsent
           ? const Value.absent()
           : Value(endDate),
+      completedAt: completedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(completedAt),
     );
   }
 
@@ -609,6 +639,7 @@ class Project extends DataClass implements Insertable<Project> {
       droppedAt: serializer.fromJson<DateTime?>(json['droppedAt']),
       startDate: serializer.fromJson<DateTime?>(json['startDate']),
       endDate: serializer.fromJson<DateTime?>(json['endDate']),
+      completedAt: serializer.fromJson<DateTime?>(json['completedAt']),
     );
   }
   @override
@@ -633,6 +664,7 @@ class Project extends DataClass implements Insertable<Project> {
       'droppedAt': serializer.toJson<DateTime?>(droppedAt),
       'startDate': serializer.toJson<DateTime?>(startDate),
       'endDate': serializer.toJson<DateTime?>(endDate),
+      'completedAt': serializer.toJson<DateTime?>(completedAt),
     };
   }
 
@@ -655,6 +687,7 @@ class Project extends DataClass implements Insertable<Project> {
     Value<DateTime?> droppedAt = const Value.absent(),
     Value<DateTime?> startDate = const Value.absent(),
     Value<DateTime?> endDate = const Value.absent(),
+    Value<DateTime?> completedAt = const Value.absent(),
   }) => Project(
     id: id ?? this.id,
     name: name ?? this.name,
@@ -680,6 +713,7 @@ class Project extends DataClass implements Insertable<Project> {
     droppedAt: droppedAt.present ? droppedAt.value : this.droppedAt,
     startDate: startDate.present ? startDate.value : this.startDate,
     endDate: endDate.present ? endDate.value : this.endDate,
+    completedAt: completedAt.present ? completedAt.value : this.completedAt,
   );
   Project copyWithCompanion(ProjectsCompanion data) {
     return Project(
@@ -713,6 +747,7 @@ class Project extends DataClass implements Insertable<Project> {
       droppedAt: data.droppedAt.present ? data.droppedAt.value : this.droppedAt,
       startDate: data.startDate.present ? data.startDate.value : this.startDate,
       endDate: data.endDate.present ? data.endDate.value : this.endDate,
+      completedAt: data.completedAt.present ? data.completedAt.value : this.completedAt,
     );
   }
 
@@ -736,7 +771,9 @@ class Project extends DataClass implements Insertable<Project> {
           ..write('dropReason: $dropReason, ')
           ..write('droppedAt: $droppedAt, ')
           ..write('startDate: $startDate, ')
-          ..write('endDate: $endDate')
+          ..write('endDate: $endDate, ')
+          ..write('completedAt: $completedAt, ')
+          ..write('completedAt: $completedAt')
           ..write(')'))
         .toString();
   }
@@ -761,6 +798,7 @@ class Project extends DataClass implements Insertable<Project> {
     droppedAt,
     startDate,
     endDate,
+    completedAt,
   );
   @override
   bool operator ==(Object other) =>
@@ -783,7 +821,8 @@ class Project extends DataClass implements Insertable<Project> {
           other.dropReason == this.dropReason &&
           other.droppedAt == this.droppedAt &&
           other.startDate == this.startDate &&
-          other.endDate == this.endDate);
+          other.endDate == this.endDate &&
+          other.completedAt == this.completedAt);
 }
 
 class ProjectsCompanion extends UpdateCompanion<Project> {
@@ -805,6 +844,7 @@ class ProjectsCompanion extends UpdateCompanion<Project> {
   final Value<DateTime?> droppedAt;
   final Value<DateTime?> startDate;
   final Value<DateTime?> endDate;
+  final Value<DateTime?> completedAt;
   final Value<int> rowid;
   const ProjectsCompanion({
     this.id = const Value.absent(),
@@ -825,6 +865,7 @@ class ProjectsCompanion extends UpdateCompanion<Project> {
     this.droppedAt = const Value.absent(),
     this.startDate = const Value.absent(),
     this.endDate = const Value.absent(),
+    this.completedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ProjectsCompanion.insert({
@@ -846,6 +887,7 @@ class ProjectsCompanion extends UpdateCompanion<Project> {
     this.droppedAt = const Value.absent(),
     this.startDate = const Value.absent(),
     this.endDate = const Value.absent(),
+    this.completedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        name = Value(name),
@@ -869,6 +911,7 @@ class ProjectsCompanion extends UpdateCompanion<Project> {
     Expression<DateTime>? droppedAt,
     Expression<DateTime>? startDate,
     Expression<DateTime>? endDate,
+    Expression<DateTime>? completedAt,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -890,6 +933,7 @@ class ProjectsCompanion extends UpdateCompanion<Project> {
       if (droppedAt != null) 'dropped_at': droppedAt,
       if (startDate != null) 'start_date': startDate,
       if (endDate != null) 'end_date': endDate,
+      if (completedAt != null) 'completed_at': completedAt,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -913,6 +957,7 @@ class ProjectsCompanion extends UpdateCompanion<Project> {
     Value<DateTime?>? droppedAt,
     Value<DateTime?>? startDate,
     Value<DateTime?>? endDate,
+    Value<DateTime?>? completedAt,
     Value<int>? rowid,
   }) {
     return ProjectsCompanion(
@@ -934,6 +979,7 @@ class ProjectsCompanion extends UpdateCompanion<Project> {
       droppedAt: droppedAt ?? this.droppedAt,
       startDate: startDate ?? this.startDate,
       endDate: endDate ?? this.endDate,
+      completedAt: completedAt ?? this.completedAt,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -994,6 +1040,9 @@ class ProjectsCompanion extends UpdateCompanion<Project> {
     }
     if (endDate.present) {
       map['end_date'] = Variable<DateTime>(endDate.value);
+    }
+    if (completedAt.present) {
+      map['completed_at'] = Variable<DateTime>(completedAt.value);
     }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
@@ -1131,6 +1180,21 @@ class $SessionsTable extends Sessions with TableInfo<$SessionsTable, Session> {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _isManualMeta = const VerificationMeta(
+    'isManual',
+  );
+  @override
+  late final GeneratedColumn<bool> isManual = GeneratedColumn<bool>(
+    'is_manual',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_manual" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -1142,6 +1206,7 @@ class $SessionsTable extends Sessions with TableInfo<$SessionsTable, Session> {
     stopReason,
     stopNote,
     nextStep,
+    isManual,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1215,6 +1280,12 @@ class $SessionsTable extends Sessions with TableInfo<$SessionsTable, Session> {
         nextStep.isAcceptableOrUnknown(data['next_step']!, _nextStepMeta),
       );
     }
+    if (data.containsKey('is_manual')) {
+      context.handle(
+        _isManualMeta,
+        isManual.isAcceptableOrUnknown(data['is_manual']!, _isManualMeta),
+      );
+    }
     return context;
   }
 
@@ -1260,6 +1331,12 @@ class $SessionsTable extends Sessions with TableInfo<$SessionsTable, Session> {
         DriftSqlType.string,
         data['${effectivePrefix}next_step'],
       ),
+      isManual:
+          attachedDatabase.typeMapping.read(
+            DriftSqlType.bool,
+            data['${effectivePrefix}is_manual'],
+          ) ??
+          false,
     );
   }
 
@@ -1279,6 +1356,7 @@ class Session extends DataClass implements Insertable<Session> {
   final String? stopReason;
   final String? stopNote;
   final String? nextStep;
+  final bool isManual;
   const Session({
     required this.id,
     required this.projectId,
@@ -1289,6 +1367,7 @@ class Session extends DataClass implements Insertable<Session> {
     this.stopReason,
     this.stopNote,
     this.nextStep,
+    required this.isManual,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1314,6 +1393,7 @@ class Session extends DataClass implements Insertable<Session> {
     if (!nullToAbsent || nextStep != null) {
       map['next_step'] = Variable<String>(nextStep);
     }
+    map['is_manual'] = Variable<bool>(isManual);
     return map;
   }
 
@@ -1338,6 +1418,7 @@ class Session extends DataClass implements Insertable<Session> {
       nextStep: nextStep == null && nullToAbsent
           ? const Value.absent()
           : Value(nextStep),
+      isManual: Value(isManual),
     );
   }
 
@@ -1356,6 +1437,7 @@ class Session extends DataClass implements Insertable<Session> {
       stopReason: serializer.fromJson<String?>(json['stopReason']),
       stopNote: serializer.fromJson<String?>(json['stopNote']),
       nextStep: serializer.fromJson<String?>(json['nextStep']),
+      isManual: serializer.fromJson<bool?>(json['isManual']) ?? false,
     );
   }
   @override
@@ -1371,6 +1453,7 @@ class Session extends DataClass implements Insertable<Session> {
       'stopReason': serializer.toJson<String?>(stopReason),
       'stopNote': serializer.toJson<String?>(stopNote),
       'nextStep': serializer.toJson<String?>(nextStep),
+      'isManual': serializer.toJson<bool>(isManual),
     };
   }
 
@@ -1384,6 +1467,7 @@ class Session extends DataClass implements Insertable<Session> {
     Value<String?> stopReason = const Value.absent(),
     Value<String?> stopNote = const Value.absent(),
     Value<String?> nextStep = const Value.absent(),
+    bool? isManual,
   }) => Session(
     id: id ?? this.id,
     projectId: projectId ?? this.projectId,
@@ -1396,6 +1480,7 @@ class Session extends DataClass implements Insertable<Session> {
     stopReason: stopReason.present ? stopReason.value : this.stopReason,
     stopNote: stopNote.present ? stopNote.value : this.stopNote,
     nextStep: nextStep.present ? nextStep.value : this.nextStep,
+    isManual: isManual ?? this.isManual,
   );
   Session copyWithCompanion(SessionsCompanion data) {
     return Session(
@@ -1412,6 +1497,7 @@ class Session extends DataClass implements Insertable<Session> {
           : this.stopReason,
       stopNote: data.stopNote.present ? data.stopNote.value : this.stopNote,
       nextStep: data.nextStep.present ? data.nextStep.value : this.nextStep,
+      isManual: data.isManual.present ? data.isManual.value : this.isManual,
     );
   }
 
@@ -1426,7 +1512,9 @@ class Session extends DataClass implements Insertable<Session> {
           ..write('tag: $tag, ')
           ..write('stopReason: $stopReason, ')
           ..write('stopNote: $stopNote, ')
-          ..write('nextStep: $nextStep')
+          ..write('nextStep: $nextStep, ')
+          ..write('isManual: $isManual, ')
+          ..write('isManual: $isManual')
           ..write(')'))
         .toString();
   }
@@ -1442,6 +1530,7 @@ class Session extends DataClass implements Insertable<Session> {
     stopReason,
     stopNote,
     nextStep,
+    isManual,
   );
   @override
   bool operator ==(Object other) =>
@@ -1455,7 +1544,8 @@ class Session extends DataClass implements Insertable<Session> {
           other.tag == this.tag &&
           other.stopReason == this.stopReason &&
           other.stopNote == this.stopNote &&
-          other.nextStep == this.nextStep);
+          other.nextStep == this.nextStep &&
+          other.isManual == this.isManual);
 }
 
 class SessionsCompanion extends UpdateCompanion<Session> {
@@ -1468,6 +1558,7 @@ class SessionsCompanion extends UpdateCompanion<Session> {
   final Value<String?> stopReason;
   final Value<String?> stopNote;
   final Value<String?> nextStep;
+  final Value<bool> isManual;
   final Value<int> rowid;
   const SessionsCompanion({
     this.id = const Value.absent(),
@@ -1479,6 +1570,7 @@ class SessionsCompanion extends UpdateCompanion<Session> {
     this.stopReason = const Value.absent(),
     this.stopNote = const Value.absent(),
     this.nextStep = const Value.absent(),
+    this.isManual = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   SessionsCompanion.insert({
@@ -1491,6 +1583,7 @@ class SessionsCompanion extends UpdateCompanion<Session> {
     this.stopReason = const Value.absent(),
     this.stopNote = const Value.absent(),
     this.nextStep = const Value.absent(),
+    this.isManual = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        projectId = Value(projectId),
@@ -1505,6 +1598,7 @@ class SessionsCompanion extends UpdateCompanion<Session> {
     Expression<String>? stopReason,
     Expression<String>? stopNote,
     Expression<String>? nextStep,
+    Expression<bool>? isManual,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1517,6 +1611,7 @@ class SessionsCompanion extends UpdateCompanion<Session> {
       if (stopReason != null) 'stop_reason': stopReason,
       if (stopNote != null) 'stop_note': stopNote,
       if (nextStep != null) 'next_step': nextStep,
+      if (isManual != null) 'is_manual': isManual,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1531,6 +1626,7 @@ class SessionsCompanion extends UpdateCompanion<Session> {
     Value<String?>? stopReason,
     Value<String?>? stopNote,
     Value<String?>? nextStep,
+    Value<bool>? isManual,
     Value<int>? rowid,
   }) {
     return SessionsCompanion(
@@ -1543,6 +1639,7 @@ class SessionsCompanion extends UpdateCompanion<Session> {
       stopReason: stopReason ?? this.stopReason,
       stopNote: stopNote ?? this.stopNote,
       nextStep: nextStep ?? this.nextStep,
+      isManual: isManual ?? this.isManual,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1576,6 +1673,9 @@ class SessionsCompanion extends UpdateCompanion<Session> {
     }
     if (nextStep.present) {
       map['next_step'] = Variable<String>(nextStep.value);
+    }
+    if (isManual.present) {
+      map['is_manual'] = Variable<bool>(isManual.value);
     }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
@@ -5705,6 +5805,380 @@ class NotificationLogCompanion extends UpdateCompanion<NotificationLogData> {
   }
 }
 
+
+class $ProjectItemsTable extends ProjectItems
+    with TableInfo<$ProjectItemsTable, ProjectItem> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ProjectItemsTable(this.attachedDatabase, [this._alias]);
+
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _projectIdMeta = const VerificationMeta('projectId');
+  @override
+  late final GeneratedColumn<String> projectId = GeneratedColumn<String>(
+    'project_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES projects (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _typeMeta = const VerificationMeta('type');
+  @override
+  late final GeneratedColumn<String> type = GeneratedColumn<String>(
+    'type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _titleMeta = const VerificationMeta('title');
+  @override
+  late final GeneratedColumn<String> title = GeneratedColumn<String>(
+    'title',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _descriptionMeta = const VerificationMeta('description');
+  @override
+  late final GeneratedColumn<String> description = GeneratedColumn<String>(
+    'description',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _priorityMeta = const VerificationMeta('priority');
+  @override
+  late final GeneratedColumn<String> priority = GeneratedColumn<String>(
+    'priority',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('medium'),
+  );
+  static const VerificationMeta _statusMeta = const VerificationMeta('status');
+  @override
+  late final GeneratedColumn<String> status = GeneratedColumn<String>(
+    'status',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('open'),
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta('createdAt');
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _resolvedAtMeta = const VerificationMeta('resolvedAt');
+  @override
+  late final GeneratedColumn<DateTime> resolvedAt = GeneratedColumn<DateTime>(
+    'resolved_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    projectId,
+    type,
+    title,
+    description,
+    priority,
+    status,
+    createdAt,
+    resolvedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'project_items';
+
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ProjectItem> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('project_id')) {
+      context.handle(_projectIdMeta, projectId.isAcceptableOrUnknown(data['project_id']!, _projectIdMeta));
+    } else if (isInserting) {
+      context.missing(_projectIdMeta);
+    }
+    if (data.containsKey('type')) {
+      context.handle(_typeMeta, type.isAcceptableOrUnknown(data['type']!, _typeMeta));
+    } else if (isInserting) {
+      context.missing(_typeMeta);
+    }
+    if (data.containsKey('title')) {
+      context.handle(_titleMeta, title.isAcceptableOrUnknown(data['title']!, _titleMeta));
+    } else if (isInserting) {
+      context.missing(_titleMeta);
+    }
+    if (data.containsKey('description')) {
+      context.handle(_descriptionMeta, description.isAcceptableOrUnknown(data['description']!, _descriptionMeta));
+    }
+    if (data.containsKey('priority')) {
+      context.handle(_priorityMeta, priority.isAcceptableOrUnknown(data['priority']!, _priorityMeta));
+    }
+    if (data.containsKey('status')) {
+      context.handle(_statusMeta, status.isAcceptableOrUnknown(data['status']!, _statusMeta));
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(_createdAtMeta, createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta));
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('resolved_at')) {
+      context.handle(_resolvedAtMeta, resolvedAt.isAcceptableOrUnknown(data['resolved_at']!, _resolvedAtMeta));
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+
+  @override
+  ProjectItem map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ProjectItem(
+      id: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      projectId: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}project_id'])!,
+      type: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}type'])!,
+      title: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}title'])!,
+      description: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}description']),
+      priority: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}priority'])!,
+      status: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}status'])!,
+      createdAt: attachedDatabase.typeMapping.read(DriftSqlType.dateTime, data['${effectivePrefix}created_at'])!,
+      resolvedAt: attachedDatabase.typeMapping.read(DriftSqlType.dateTime, data['${effectivePrefix}resolved_at']),
+    );
+  }
+
+  @override
+  $ProjectItemsTable createAlias(String alias) {
+    return $ProjectItemsTable(attachedDatabase, alias);
+  }
+}
+
+class ProjectItem extends DataClass implements Insertable<ProjectItem> {
+  final String id;
+  final String projectId;
+  final String type;
+  final String title;
+  final String? description;
+  final String priority;
+  final String status;
+  final DateTime createdAt;
+  final DateTime? resolvedAt;
+
+  const ProjectItem({
+    required this.id,
+    required this.projectId,
+    required this.type,
+    required this.title,
+    this.description,
+    required this.priority,
+    required this.status,
+    required this.createdAt,
+    this.resolvedAt,
+  });
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['project_id'] = Variable<String>(projectId);
+    map['type'] = Variable<String>(type);
+    map['title'] = Variable<String>(title);
+    if (!nullToAbsent || description != null) {
+      map['description'] = Variable<String>(description);
+    }
+    map['priority'] = Variable<String>(priority);
+    map['status'] = Variable<String>(status);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    if (!nullToAbsent || resolvedAt != null) {
+      map['resolved_at'] = Variable<DateTime>(resolvedAt);
+    }
+    return map;
+  }
+
+  ProjectItemsCompanion toCompanion(bool nullToAbsent) {
+    return ProjectItemsCompanion(
+      id: Value(id),
+      projectId: Value(projectId),
+      type: Value(type),
+      title: Value(title),
+      description: description == null && nullToAbsent ? const Value.absent() : Value(description),
+      priority: Value(priority),
+      status: Value(status),
+      createdAt: Value(createdAt),
+      resolvedAt: resolvedAt == null && nullToAbsent ? const Value.absent() : Value(resolvedAt),
+    );
+  }
+
+  factory ProjectItem.fromJson(Map<String, dynamic> json, {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ProjectItem(
+      id: serializer.fromJson<String>(json['id']),
+      projectId: serializer.fromJson<String>(json['projectId']),
+      type: serializer.fromJson<String>(json['type']),
+      title: serializer.fromJson<String>(json['title']),
+      description: serializer.fromJson<String?>(json['description']),
+      priority: serializer.fromJson<String>(json['priority']),
+      status: serializer.fromJson<String>(json['status']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      resolvedAt: serializer.fromJson<DateTime?>(json['resolvedAt']),
+    );
+  }
+
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'projectId': serializer.toJson<String>(projectId),
+      'type': serializer.toJson<String>(type),
+      'title': serializer.toJson<String>(title),
+      'description': serializer.toJson<String?>(description),
+      'priority': serializer.toJson<String>(priority),
+      'status': serializer.toJson<String>(status),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'resolvedAt': serializer.toJson<DateTime?>(resolvedAt),
+    };
+  }
+
+  ProjectItem copyWith({
+    String? id,
+    String? projectId,
+    String? type,
+    String? title,
+    Value<String?> description = const Value.absent(),
+    String? priority,
+    String? status,
+    DateTime? createdAt,
+    Value<DateTime?> resolvedAt = const Value.absent(),
+  }) => ProjectItem(
+    id: id ?? this.id,
+    projectId: projectId ?? this.projectId,
+    type: type ?? this.type,
+    title: title ?? this.title,
+    description: description.present ? description.value : this.description,
+    priority: priority ?? this.priority,
+    status: status ?? this.status,
+    createdAt: createdAt ?? this.createdAt,
+    resolvedAt: resolvedAt.present ? resolvedAt.value : this.resolvedAt,
+  );
+
+  @override
+  String toString() => 'ProjectItem(id: $id, type: $type, title: $title, status: $status)';
+
+  @override
+  int get hashCode => Object.hash(id, projectId, type, title, description, priority, status, createdAt, resolvedAt);
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ProjectItem &&
+          other.id == id &&
+          other.projectId == projectId &&
+          other.type == type &&
+          other.title == title &&
+          other.description == description &&
+          other.priority == priority &&
+          other.status == status &&
+          other.createdAt == createdAt &&
+          other.resolvedAt == resolvedAt);
+}
+
+class ProjectItemsCompanion extends UpdateCompanion<ProjectItem> {
+  final Value<String> id;
+  final Value<String> projectId;
+  final Value<String> type;
+  final Value<String> title;
+  final Value<String?> description;
+  final Value<String> priority;
+  final Value<String> status;
+  final Value<DateTime> createdAt;
+  final Value<DateTime?> resolvedAt;
+  final Value<int> rowid;
+
+  const ProjectItemsCompanion({
+    this.id = const Value.absent(),
+    this.projectId = const Value.absent(),
+    this.type = const Value.absent(),
+    this.title = const Value.absent(),
+    this.description = const Value.absent(),
+    this.priority = const Value.absent(),
+    this.status = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.resolvedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+
+  ProjectItemsCompanion.insert({
+    required String id,
+    required String projectId,
+    required String type,
+    required String title,
+    this.description = const Value.absent(),
+    this.priority = const Value.absent(),
+    this.status = const Value.absent(),
+    required DateTime createdAt,
+    this.resolvedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       projectId = Value(projectId),
+       type = Value(type),
+       title = Value(title),
+       createdAt = Value(createdAt);
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) map['id'] = Variable<String>(id.value);
+    if (projectId.present) map['project_id'] = Variable<String>(projectId.value);
+    if (type.present) map['type'] = Variable<String>(type.value);
+    if (title.present) map['title'] = Variable<String>(title.value);
+    if (description.present) map['description'] = Variable<String>(description.value);
+    if (priority.present) map['priority'] = Variable<String>(priority.value);
+    if (status.present) map['status'] = Variable<String>(status.value);
+    if (createdAt.present) map['created_at'] = Variable<DateTime>(createdAt.value);
+    if (resolvedAt.present) map['resolved_at'] = Variable<DateTime>(resolvedAt.value);
+    if (rowid.present) map['rowid'] = Variable<int>(rowid.value);
+    return map;
+  }
+}
+
 abstract class _$PulseDatabase extends GeneratedDatabase {
   _$PulseDatabase(QueryExecutor e) : super(e);
   $PulseDatabaseManager get managers => $PulseDatabaseManager(this);
@@ -5723,6 +6197,7 @@ abstract class _$PulseDatabase extends GeneratedDatabase {
   late final $NotificationLogTable notificationLog = $NotificationLogTable(
     this,
   );
+  late final $ProjectItemsTable projectItems = $ProjectItemsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -5739,6 +6214,7 @@ abstract class _$PulseDatabase extends GeneratedDatabase {
     yamlImports,
     decayLogs,
     notificationLog,
+    projectItems,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([

@@ -36,9 +36,9 @@ void main() async {
     debugPrint('Failed to recover orphaned session: $e');
   }
 
-  // 5. Run decay job check safely
+  // 5. Run decay job check safely (uses persisted last-run timestamp)
   try {
-    await runDecayJobIfStale(null);
+    await runDecayJobIfStale();
   } catch (e) {
     debugPrint('Failed to run decay check: $e');
   }

@@ -1,9 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../providers.dart';
 import '../../db/database.dart';
+import '../../engine/decay/decay_calculator.dart';
 import '../../engine/session/session_lifecycle_service.dart';
+import '../../providers.dart';
 
-/// Data object combining a project with its latest decay score/zone.
+/// Data object combining a project with its live decay score/zone.
 class ProjectWithDecay {
   final Project project;
   final double score;
@@ -15,80 +16,103 @@ class ProjectWithDecay {
   });
 }
 
-/// Provider: all active projects enriched with computed decay score.
-/// Sorted Critical → Active, then by weight descending within zone.
-final enrichedProjectsProvider =
-    StreamProvider<List<ProjectWithDecay>>((ref) {
-  return ref.watch(projectDaoProvider).watchHomeProjects().map((projects) {
-    final now = DateTime.now();
-    final zoneOrder = {'critical': 0, 'cold': 1, 'drifting': 2, 'active': 3};
+List<ProjectWithDecay> _enrichAndSort(
+  List<Project> projects,
+  List<DeadTime> allDeadTimes,
+) {
+  final now = DateTime.now();
+  final zoneOrder = {'critical': 0, 'cold': 1, 'drifting': 2, 'active': 3};
 
-    final enriched = projects.map((p) {
-      final daysSince = p.lastSessionAt != null
-          ? now.difference(p.lastSessionAt!).inHours / 24.0
-          : now.difference(p.createdAt).inHours / 24.0;
-      final score = _computeScore(daysSince, p.avgGapDays, p.weight);
-      final zone = _scoreToZone(score);
-      return ProjectWithDecay(project: p, score: score, zone: zone);
-    }).toList();
+  final Map<String, List<DeadPeriod>> deadByProject = {};
+  for (final dt in allDeadTimes) {
+    (deadByProject[dt.projectId] ??= []).add(
+      DeadPeriod(fromDate: dt.fromDate, toDate: dt.toDate),
+    );
+  }
 
-    enriched.sort((a, b) {
-      final zo = (zoneOrder[a.zone] ?? 9).compareTo(zoneOrder[b.zone] ?? 9);
-      if (zo != 0) return zo;
-      return b.project.weight.compareTo(a.project.weight);
-    });
+  final enriched = projects.map((p) {
+    final result = DecayCalculator.compute(
+      DecayInput(
+        lastSessionAt: p.lastSessionAt,
+        projectCreatedAt: p.createdAt,
+        avgGapDays: p.avgGapDays,
+        weight: p.weight,
+        deadPeriods: deadByProject[p.id] ?? const [],
+        endDate: p.endDate,
+        status: p.status,
+      ),
+      now: now,
+    );
+    return ProjectWithDecay(
+      project: p,
+      score: result.score,
+      zone: result.zone,
+    );
+  }).toList();
 
-    return enriched;
+  enriched.sort((a, b) {
+    final zo = (zoneOrder[a.zone] ?? 9).compareTo(zoneOrder[b.zone] ?? 9);
+    if (zo != 0) return zo;
+    final sc = b.score.compareTo(a.score);
+    if (sc != 0) return sc;
+    return b.project.weight.compareTo(a.project.weight);
   });
+
+  return enriched;
+}
+
+final allDeadTimesProvider = StreamProvider<List<DeadTime>>((ref) {
+  return ref.watch(deadTimeDaoProvider).watchAll();
 });
 
-/// Provider: ALL non-deleted projects (including dropped/completed) for the
+/// Provider: all active & paused projects enriched with live decay score.
+/// Sorted Critical → Active, then by score & weight descending.
+final enrichedProjectsProvider =
+    StreamProvider<List<ProjectWithDecay>>((ref) {
+  final deadTimes = ref.watch(allDeadTimesProvider).valueOrNull ?? const [];
+  return ref.watch(projectDaoProvider).watchHomeProjects().map(
+        (projects) => _enrichAndSort(projects, deadTimes),
+      );
+});
+
+/// Provider: ALL non-deleted projects (including completed/dropped) for the
 /// full Projects screen list.
 final enrichedAllProjectsProvider =
     StreamProvider<List<ProjectWithDecay>>((ref) {
-  return ref.watch(projectDaoProvider).watchAllLive().map((projects) {
-    final now = DateTime.now();
-    final zoneOrder = {'critical': 0, 'cold': 1, 'drifting': 2, 'active': 3};
+  final deadTimes = ref.watch(allDeadTimesProvider).valueOrNull ?? const [];
+  return ref.watch(projectDaoProvider).watchAllLive().map(
+        (projects) => _enrichAndSort(projects, deadTimes),
+      );
+});
 
-    final enriched = projects.map((p) {
-      final daysSince = p.lastSessionAt != null
-          ? now.difference(p.lastSessionAt!).inHours / 24.0
-          : now.difference(p.createdAt).inHours / 24.0;
-      final score = _computeScore(daysSince, p.avgGapDays, p.weight);
-      final zone = _scoreToZone(score);
-      return ProjectWithDecay(project: p, score: score, zone: zone);
-    }).toList();
-
-    enriched.sort((a, b) {
-      final zo = (zoneOrder[a.zone] ?? 9).compareTo(zoneOrder[b.zone] ?? 9);
-      if (zo != 0) return zo;
-      return b.project.weight.compareTo(a.project.weight);
-    });
-
-    return enriched;
-  });
+/// Live decay calculation for a single project (always up-to-date with sessions & dead time).
+final projectDecayProvider =
+    Provider.family<DecayResult, String>((ref, projectId) {
+  final project = ref.watch(projectByIdProvider(projectId)).valueOrNull;
+  if (project == null) {
+    return const DecayResult(score: 0.0, zone: 'active');
+  }
+  final deadTimes =
+      ref.watch(projectDeadTimesProvider(projectId)).valueOrNull ?? const [];
+  return DecayCalculator.compute(
+    DecayInput(
+      lastSessionAt: project.lastSessionAt,
+      projectCreatedAt: project.createdAt,
+      avgGapDays: project.avgGapDays,
+      weight: project.weight,
+      deadPeriods: deadTimes
+          .map((dt) => DeadPeriod(fromDate: dt.fromDate, toDate: dt.toDate))
+          .toList(),
+      endDate: project.endDate,
+      status: project.status,
+    ),
+  );
 });
 
 /// Provider: the currently live (un-ended) session, if any.
 final liveSessionProvider = StreamProvider<Session?>((ref) {
   return ref.watch(sessionDaoProvider).watchActiveSession();
 });
-
-// ── Decay helpers (thin wrappers — real formula is in decay_calculator.dart) ──
-
-double _computeScore(double daysSinceLast, double avgGapDays, double weight) {
-  final recencyFactor = daysSinceLast / 14.0;
-  final cadence = daysSinceLast / avgGapDays.clamp(0.1, double.infinity);
-  final wf = 0.6 + (weight / 5.0) * 0.9;
-  return ((recencyFactor * 35) + (cadence * 45) + (wf * 20)).clamp(0.0, 100.0);
-}
-
-String _scoreToZone(double score) {
-  if (score < 30) return 'active';
-  if (score < 55) return 'drifting';
-  if (score < 80) return 'cold';
-  return 'critical';
-}
 
 // ── Session notifier ──────────────────────────────────────────────────────────
 
@@ -129,13 +153,11 @@ class SessionNotifier extends StateNotifier<AsyncValue<void>> {
     String? stopReason,
     String? nextStep,
   }) async {
-    final now = DateTime.now();
     final sessionDao = ref.read(sessionDaoProvider);
     final projectDao = ref.read(projectDaoProvider);
 
-    final sessions = await sessionDao.getSessionsForProject(
-      await _projectIdFromSession(sessionId),
-    );
+    final projectId = await _projectIdFromSession(sessionId);
+    final sessions = await sessionDao.getSessionsForProject(projectId);
     final session = sessions.where((s) => s.id == sessionId).firstOrNull;
     if (session == null) return;
 
@@ -149,23 +171,15 @@ class SessionNotifier extends StateNotifier<AsyncValue<void>> {
     // Clear persisted session ID so recovery logic doesn't re-open it.
     await SessionLifecycleService.setActiveSessionId(null);
 
-    // Update project avgGapDays + lastSessionAt + lastNote
-    final project =
-        await projectDao.getProjectById(session.projectId);
-    if (project != null) {
-      final gapDays = project.lastSessionAt != null
-          ? session.startedAt
-                  .difference(project.lastSessionAt!)
-                  .inMinutes /
-              1440.0
-          : project.avgGapDays;
-      final newAvg =
-          (project.avgGapDays * 0.7) + (gapDays * 0.3);
-      await projectDao.updateAvgGapDays(session.projectId, newAvg);
-      await projectDao.updateLastSessionAt(session.projectId, now);
-      if (nextStep != null && nextStep.isNotEmpty) {
-        await projectDao.updateLastNote(session.projectId, nextStep);
-      }
+    await sessionDao.recalculateProjectMomentum(
+      session.projectId,
+      candidateNote: nextStep,
+      candidateEndedAt: DateTime.now(),
+    );
+
+    // Fallback: ensure lastNote is updated if provided
+    if (nextStep != null && nextStep.isNotEmpty) {
+      await projectDao.updateLastNote(session.projectId, nextStep);
     }
   }
 
@@ -179,6 +193,7 @@ class SessionNotifier extends StateNotifier<AsyncValue<void>> {
       stopReason: stopReason,
       nextStep: null,
     );
+    await ref.read(sessionDaoProvider).recalculateProjectMomentum(live.projectId);
   }
 
   Future<String> _startNew(String projectId) async {
@@ -194,7 +209,6 @@ class SessionNotifier extends StateNotifier<AsyncValue<void>> {
   }
 
   Future<String> _projectIdFromSession(String sessionId) async {
-    // Efficient: search via active session first
     final live = await ref.read(sessionDaoProvider).getActiveSession();
     if (live?.id == sessionId) return live!.projectId;
     throw Exception('Session $sessionId not found');

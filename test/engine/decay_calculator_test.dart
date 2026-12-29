@@ -3,66 +3,126 @@ import 'package:pulse/engine/decay/decay_calculator.dart';
 
 void main() {
   group('DecayCalculator — formula correctness', () {
-    // §6.2 formula verification
+    final fixedNow = DateTime(2026, 6, 15, 12, 0);
 
-    test('score is 0 when project was just touched (day 0)', () {
-      final now = DateTime.now();
-      final result = DecayCalculator.compute(DecayInput(
-        lastSessionAt: now,
-        projectCreatedAt: now,
-        avgGapDays: 3.0,
-        weight: 2.22, // wf = 1.0
-      ));
-      expect(result.score, closeTo(20.0, 0.1));
+    test('score is 0 when project was just touched (day 0), even at max weight', () {
+      final result = DecayCalculator.compute(
+        DecayInput(
+          lastSessionAt: fixedNow,
+          projectCreatedAt: fixedNow,
+          avgGapDays: 3.0,
+          weight: 5.0,
+        ),
+        now: fixedNow,
+      );
+      expect(result.score, equals(0.0));
       expect(result.zone, 'active');
     });
 
     test('high priority decays faster than low priority at same cadence', () {
-      final now = DateTime.now();
-      final high = DecayCalculator.compute(DecayInput(
-        lastSessionAt: now.subtract(const Duration(days: 2)),
-        projectCreatedAt: now.subtract(const Duration(days: 2)),
-        avgGapDays: 3.0,
-        weight: 5.0, // wf = 1.5
-      ));
-      final low = DecayCalculator.compute(DecayInput(
-        lastSessionAt: now.subtract(const Duration(days: 2)),
-        projectCreatedAt: now.subtract(const Duration(days: 2)),
-        avgGapDays: 3.0,
-        weight: 0.0, // wf = 0.6
-      ));
+      final high = DecayCalculator.compute(
+        DecayInput(
+          lastSessionAt: fixedNow.subtract(const Duration(days: 2)),
+          projectCreatedAt: fixedNow.subtract(const Duration(days: 2)),
+          avgGapDays: 3.0,
+          weight: 5.0, // wf = 1.5
+        ),
+        now: fixedNow,
+      );
+      final low = DecayCalculator.compute(
+        DecayInput(
+          lastSessionAt: fixedNow.subtract(const Duration(days: 2)),
+          projectCreatedAt: fixedNow.subtract(const Duration(days: 2)),
+          avgGapDays: 3.0,
+          weight: 0.1, // wf ~= 0.618
+        ),
+        now: fixedNow,
+      );
       expect(high.score, greaterThan(low.score));
     });
 
     test('score is clamped at 100 for very stale project', () {
-      final now = DateTime.now();
-      final result = DecayCalculator.compute(DecayInput(
-        lastSessionAt: now.subtract(const Duration(days: 100)),
-        projectCreatedAt: now.subtract(const Duration(days: 100)),
-        avgGapDays: 1.0,
-        weight: 5.0,
-      ));
+      final result = DecayCalculator.compute(
+        DecayInput(
+          lastSessionAt: fixedNow.subtract(const Duration(days: 100)),
+          projectCreatedAt: fixedNow.subtract(const Duration(days: 100)),
+          avgGapDays: 1.0,
+          weight: 5.0,
+        ),
+        now: fixedNow,
+      );
       expect(result.score, equals(100.0));
       expect(result.zone, 'critical');
     });
 
-    test('cadence-respecting project stays healthier than flat-day project', () {
-      final now = DateTime.now();
-      // Project A: 10 days since session, but avg gap is 12 days (on schedule)
-      final onSchedule = DecayCalculator.compute(DecayInput(
-        lastSessionAt: now.subtract(const Duration(days: 10)),
-        projectCreatedAt: now.subtract(const Duration(days: 10)),
-        avgGapDays: 12.0,
-        weight: 2.22,
-      ));
-      // Project B: 10 days since session, avg gap is 2 days (very behind)
-      final behind = DecayCalculator.compute(DecayInput(
-        lastSessionAt: now.subtract(const Duration(days: 10)),
-        projectCreatedAt: now.subtract(const Duration(days: 10)),
-        avgGapDays: 2.0,
-        weight: 2.22,
-      ));
+    test('cadence-respecting project stays healthier than behind-cadence project', () {
+      // Project A: 10 days since session, avg gap 12 days (still on schedule)
+      final onSchedule = DecayCalculator.compute(
+        DecayInput(
+          lastSessionAt: fixedNow.subtract(const Duration(days: 10)),
+          projectCreatedAt: fixedNow.subtract(const Duration(days: 10)),
+          avgGapDays: 12.0,
+          weight: 2.22, // wf = 1.0
+        ),
+        now: fixedNow,
+      );
+      // Project B: 10 days since session, avg gap 2 days (5x behind)
+      final behind = DecayCalculator.compute(
+        DecayInput(
+          lastSessionAt: fixedNow.subtract(const Duration(days: 10)),
+          projectCreatedAt: fixedNow.subtract(const Duration(days: 10)),
+          avgGapDays: 2.0,
+          weight: 2.22,
+        ),
+        now: fixedNow,
+      );
       expect(onSchedule.score, lessThan(behind.score));
+      expect(behind.zone, 'critical');
+    });
+
+    test('dead time periods are subtracted from elapsed days', () {
+      // 6 days since last session, but 5 days were logged as dead time -> 1 effective day
+      final result = DecayCalculator.compute(
+        DecayInput(
+          lastSessionAt: fixedNow.subtract(const Duration(days: 6)),
+          projectCreatedAt: fixedNow.subtract(const Duration(days: 10)),
+          avgGapDays: 3.0,
+          weight: 2.22, // wf = 1.0
+          deadPeriods: [
+            DeadPeriod(
+              fromDate: fixedNow.subtract(const Duration(days: 5)),
+              toDate: fixedNow,
+            ),
+          ],
+        ),
+        now: fixedNow,
+      );
+      expect(result.zone, 'active');
+      expect(result.score, lessThan(20.0));
+    });
+
+    test('overdue project deadline adds urgency pressure', () {
+      final onTime = DecayCalculator.compute(
+        DecayInput(
+          lastSessionAt: fixedNow.subtract(const Duration(days: 2)),
+          projectCreatedAt: fixedNow.subtract(const Duration(days: 10)),
+          avgGapDays: 3.0,
+          weight: 2.22,
+        ),
+        now: fixedNow,
+      );
+      final overdue = DecayCalculator.compute(
+        DecayInput(
+          lastSessionAt: fixedNow.subtract(const Duration(days: 2)),
+          projectCreatedAt: fixedNow.subtract(const Duration(days: 10)),
+          avgGapDays: 3.0,
+          weight: 2.22,
+          endDate: fixedNow.subtract(const Duration(hours: 6)),
+          status: 'active',
+        ),
+        now: fixedNow,
+      );
+      expect(overdue.score, closeTo(onTime.score + 30.0, 0.1));
     });
 
     group('Zone thresholds', () {
@@ -87,7 +147,7 @@ void main() {
       });
     });
 
-    group('EMA gap update — §6.3', () {
+    group('EMA gap update', () {
       test('EMA update moves toward new gap', () {
         final newAvg = DecayCalculator.updateAvgGap(3.0, 7.0);
         expect(newAvg, closeTo(3.0 * 0.7 + 7.0 * 0.3, 0.001));
@@ -97,31 +157,6 @@ void main() {
       test('EMA weight: old value dominates (0.7)', () {
         final newAvg = DecayCalculator.updateAvgGap(10.0, 1.0);
         expect(newAvg, closeTo(7.3, 0.001));
-      });
-    });
-
-    group('Priority weights', () {
-      test('high priority adds most urgency', () {
-        final now = DateTime.now();
-        final score = DecayCalculator.compute(DecayInput(
-          lastSessionAt: now.subtract(const Duration(days: 14)),
-          projectCreatedAt: now.subtract(const Duration(days: 14)),
-          avgGapDays: 14.0,
-          weight: 5.0,
-        ));
-        expect(score.score, equals(100.0));
-      });
-
-      test('low priority score with same cadence miss', () {
-        final now = DateTime.now();
-        final score = DecayCalculator.compute(DecayInput(
-          lastSessionAt: now.subtract(const Duration(days: 14)),
-          projectCreatedAt: now.subtract(const Duration(days: 14)),
-          avgGapDays: 14.0,
-          weight: 0.0,
-        ));
-        expect(score.score, closeTo(92.0, 0.5));
-        expect(score.zone, 'critical');
       });
     });
   });

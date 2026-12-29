@@ -79,8 +79,16 @@ class ProjectDao extends DatabaseAccessor<PulseDatabase>
   }
 
   Future<void> updateStatus(String id, String status) {
-    return (update(projects)..where((p) => p.id.equals(id)))
-        .write(ProjectsCompanion(status: Value(status)));
+    return (update(projects)..where((p) => p.id.equals(id))).write(
+      ProjectsCompanion(
+        status: Value(status),
+        completedAt: status == 'completed'
+            ? Value(DateTime.now())
+            : status == 'active'
+                ? const Value(null)
+                : const Value.absent(),
+      ),
+    );
   }
 
   Future<void> dropProject(String id, String reason) {
